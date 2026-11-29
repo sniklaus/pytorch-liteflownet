@@ -3,15 +3,16 @@
 import getopt
 import math
 import numpy
+import os
 import PIL
 import PIL.Image
 import sys
 import torch
 
 try:
-    from .correlation import correlation_native # the native cost volume layer
-except:
-    sys.path.insert(0, './correlation'); import correlation_native # you should consider upgrading python
+    from .correlation import correlation_native as correlation # the native cost volume layer
+except ImportError:
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'correlation')); import correlation_native as correlation # you should consider upgrading python
 # end
 
 ##########################################################
@@ -176,10 +177,10 @@ class Network(torch.nn.Module):
                 # end
 
                 if self.netUpcorr is None:
-                    tenCorrelation = torch.nn.functional.leaky_relu(input=correlation_native.FunctionCorrelation(tenOne=tenFeaturesOne, tenTwo=tenFeaturesTwo, intRadius=3, intStride=1), negative_slope=0.1, inplace=False)
+                    tenCorrelation = torch.nn.functional.leaky_relu(input=correlation.FunctionCorrelation(tenOne=tenFeaturesOne, tenTwo=tenFeaturesTwo, intRadius=3, intStride=1), negative_slope=0.1, inplace=False)
 
                 elif self.netUpcorr is not None:
-                    tenCorrelation = self.netUpcorr(torch.nn.functional.leaky_relu(input=correlation_native.FunctionCorrelation(tenOne=tenFeaturesOne[:, :, ::2, ::2], tenTwo=tenFeaturesTwo[:, :, ::2, ::2], intRadius=3, intStride=1), negative_slope=0.1, inplace=False))
+                    tenCorrelation = self.netUpcorr(torch.nn.functional.leaky_relu(input=correlation.FunctionCorrelation(tenOne=tenFeaturesOne[:, :, ::2, ::2], tenTwo=tenFeaturesTwo[:, :, ::2, ::2], intRadius=3, intStride=1), negative_slope=0.1, inplace=False))
 
                 # end
 
@@ -299,17 +300,12 @@ class Network(torch.nn.Module):
         self.netSubpixel = torch.nn.ModuleList([ Subpixel(intLevel) for intLevel in [ 2, 3, 4, 5, 6 ] ])
         self.netRegularization = torch.nn.ModuleList([ Regularization(intLevel) for intLevel in [ 2, 3, 4, 5, 6 ] ])
 
-        self.load_state_dict({ strKey.replace('module', 'net'): tenWeight for strKey, tenWeight in torch.hub.load_state_dict_from_url(url='http://content.sniklaus.com/github/pytorch-liteflownet/network-' + args_strModel + '.pytorch', file_name='liteflownet-' + args_strModel).items() })
+        self.load_state_dict({ strKey.replace('module', 'net'): tenWeight for strKey, tenWeight in torch.hub.load_state_dict_from_url(url='https://content.sniklaus.com/github/pytorch-liteflownet/network-' + args_strModel + '.pytorch', file_name='liteflownet-' + args_strModel, weights_only=True).items() })
     # end
 
     def forward(self, tenOne, tenTwo):
-        tenOne[:, 0, :, :] = tenOne[:, 0, :, :] - 0.411618
-        tenOne[:, 1, :, :] = tenOne[:, 1, :, :] - 0.434631
-        tenOne[:, 2, :, :] = tenOne[:, 2, :, :] - 0.454253
-
-        tenTwo[:, 0, :, :] = tenTwo[:, 0, :, :] - 0.410782
-        tenTwo[:, 1, :, :] = tenTwo[:, 1, :, :] - 0.433645
-        tenTwo[:, 2, :, :] = tenTwo[:, 2, :, :] - 0.452793
+        tenOne = tenOne - torch.tensor(data=[ 0.411618, 0.434631, 0.454253 ], dtype=tenOne.dtype, device=tenOne.device).view(1, 3, 1, 1)
+        tenTwo = tenTwo - torch.tensor(data=[ 0.410782, 0.433645, 0.452793 ], dtype=tenTwo.dtype, device=tenTwo.device).view(1, 3, 1, 1)
 
         tenFeaturesOne = self.netFeatures(tenOne)
         tenFeaturesTwo = self.netFeatures(tenTwo)
@@ -374,8 +370,8 @@ def estimate(tenOne, tenTwo):
 ##########################################################
 
 if __name__ == '__main__':
-    tenOne = torch.FloatTensor(numpy.ascontiguousarray(numpy.array(PIL.Image.open(args_strOne))[:, :, ::-1].transpose(2, 0, 1).astype(numpy.float32) * (1.0 / 255.0)))
-    tenTwo = torch.FloatTensor(numpy.ascontiguousarray(numpy.array(PIL.Image.open(args_strTwo))[:, :, ::-1].transpose(2, 0, 1).astype(numpy.float32) * (1.0 / 255.0)))
+    tenOne = torch.FloatTensor(numpy.ascontiguousarray(numpy.array(PIL.Image.open(args_strOne).convert('RGB'))[:, :, ::-1].transpose(2, 0, 1).astype(numpy.float32) * (1.0 / 255.0)))
+    tenTwo = torch.FloatTensor(numpy.ascontiguousarray(numpy.array(PIL.Image.open(args_strTwo).convert('RGB'))[:, :, ::-1].transpose(2, 0, 1).astype(numpy.float32) * (1.0 / 255.0)))
 
     tenOutput = estimate(tenOne, tenTwo)
 
